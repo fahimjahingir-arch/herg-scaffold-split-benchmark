@@ -23,8 +23,10 @@ import yaml
 
 from hergbench.curate import curate
 from hergbench.data import HERG_KARIM, fetch, load_raw
-from hergbench.features import ACYCLIC, descriptors, max_tanimoto_to_reference, morgan_fps, scaffold
-from hergbench.splits import check_split, random_split, scaffold_split, scaffold_split_largest_first
+from hergbench.features import (ACYCLIC, descriptors, flat_smiles, max_tanimoto_to_reference,
+                                morgan_fps, scaffold)
+from hergbench.splits import (check_split, merge_keys, random_split, scaffold_split,
+                              scaffold_split_largest_first)
 
 
 def load_config(path):
@@ -45,6 +47,10 @@ def main(config: str):
     clean, audit = curate(raw)
     clean["scaffold"] = clean["smiles"].map(scaffold)
     clean["generic_scaffold"] = clean["smiles"].map(lambda s: scaffold(s, generic=True))
+    clean["flat_smiles"] = clean["smiles"].map(flat_smiles)
+    # primary grouping key: scaffold OR stereoisomer, transitively. Scaffold alone leaks, because
+    # Bemis-Murcko keeps stereochemistry while ECFP ignores it (see M1 findings).
+    clean["group"] = merge_keys(clean["scaffold"], clean["flat_smiles"])
 
     sizes = clean["scaffold"].value_counts()
     audit["scaffolds"] = {
@@ -56,17 +62,30 @@ def main(config: str):
         "label_purity_weighted": float(clean.groupby("scaffold")["label"]
                                        .agg(lambda s: max(s.mean(), 1 - s.mean()) * len(s)).sum() / len(clean)),
     }
+    gsizes = clean["group"].value_counts()
+    audit["groups"] = {
+        "key": "transitive closure of Bemis-Murcko scaffold and flat (stereo-free) SMILES",
+        "n_unique_flat_smiles": int(clean["flat_smiles"].nunique()),
+        "n_stereo_pairs_merged": int(len(clean) - clean["flat_smiles"].nunique()),
+        "n_unique_groups": int(len(gsizes)),
+        "n_scaffold_groups_absorbed": int(audit["scaffolds"]["n_unique"] - len(gsizes)),
+        "largest_group_n": int(gsizes.iloc[0]),
+        "frac_molecules_in_singleton_groups": float((clean["group"].map(gsizes) == 1).mean()),
+    }
     desc = descriptors(clean["smiles"])
     desc["label"] = clean["label"].values
     desc.groupby("label").median().round(3).to_csv(res / "descriptor_medians_by_label.csv")
 
-    # versioned splits
-    splits = clean[["mol_id", "smiles", "label", "scaffold"]].copy()
+    # versioned splits. `group_*` is the primary scaffold-disjoint split (stereo-aware);
+    # `scaffoldonly_*` keeps the naive scaffold-only key as a labelled sensitivity analysis.
+    splits = clean[["mol_id", "smiles", "label", "scaffold", "flat_smiles", "group"]].copy()
     for s in cfg["seeds"]:
         splits[f"random_s{s}"] = random_split(clean["label"], s, frac)
-        splits[f"scaffold_s{s}"] = scaffold_split(clean["scaffold"], s, frac)
-    splits["scaffold_largest_first"] = scaffold_split_largest_first(clean["scaffold"], frac)
-    split_cols = [c for c in splits.columns if c.startswith(("random_", "scaffold_s", "scaffold_largest"))]
+        splits[f"group_s{s}"] = scaffold_split(clean["group"], s, frac)
+        splits[f"scaffoldonly_s{s}"] = scaffold_split(clean["scaffold"], s, frac)
+    splits["group_largest_first"] = scaffold_split_largest_first(clean["group"], frac)
+    split_cols = [c for c in splits.columns
+                  if c.startswith(("random_", "group_s", "scaffoldonly_s", "group_largest"))]
     Path(cfg["paths"]["splits_file"]).parent.mkdir(parents=True, exist_ok=True)
     splits.to_csv(cfg["paths"]["splits_file"], index=False)
 
@@ -80,24 +99,32 @@ def main(config: str):
         tr, te = np.where(sp == "train")[0], np.where(sp == "test")[0]
         sim = max_tanimoto_to_reference([bvs[i] for i in te], [bvs[i] for i in tr])
         nn[col] = sim
+        train_flat = set(clean["flat_smiles"].iloc[tr])
         rows.append({
             "split": col, "type": col.rsplit("_s", 1)[0] if "_s" in col and col[-1].isdigit() else col,
             "n_train": info["train"], "n_valid": info["valid"], "n_test": info["test"],
             "prev_train": float(y[tr].mean()), "prev_test": float(y[te].mean()),
             "test_scaffolds": int(clean["scaffold"].iloc[te].nunique()),
             "scaffold_overlap_train_test": info["group_overlap"]["train-test"],
+            # the leakage check: a test molecule a fingerprint model cannot tell from a train one
+            "frac_test_identical_to_train_fp": float((sim >= 1.0).mean()),
+            "frac_test_stereoisomer_of_train": float(
+                clean["flat_smiles"].iloc[te].isin(train_flat).mean()),
             "nn_sim_median": float(np.median(sim)),
             "nn_sim_frac_below_0.4": float((sim < 0.4).mean()),
             "nn_sim_frac_at_least_0.7": float((sim >= 0.7).mean()),
         })
     summ = pd.DataFrame(rows)
     summ.round(4).to_csv(res / "split_audit.csv", index=False)
-    by_type = summ.groupby("type")[["n_test", "prev_test", "test_scaffolds", "scaffold_overlap_train_test",
-                                    "nn_sim_median", "nn_sim_frac_below_0.4", "nn_sim_frac_at_least_0.7"]].agg(["mean", "std"])
+    audit_cols = ["prev_test", "scaffold_overlap_train_test", "frac_test_identical_to_train_fp",
+                  "frac_test_stereoisomer_of_train", "nn_sim_median", "nn_sim_frac_below_0.4",
+                  "nn_sim_frac_at_least_0.7"]
+    by_type = summ.groupby("type")[audit_cols].agg(["mean", "std"])
 
     # figures
     fig, ax = plt.subplots(figsize=(7, 4))
-    for col, color in [("random_s0", "tab:blue"), ("scaffold_s0", "tab:orange"), ("scaffold_largest_first", "tab:red")]:
+    for col, color in [("random_s0", "tab:blue"), ("scaffoldonly_s0", "tab:green"),
+                       ("group_s0", "tab:orange"), ("group_largest_first", "tab:red")]:
         ax.hist(nn[col], bins=40, range=(0, 1), histtype="step", lw=1.6, density=True, color=color,
                 label=f"{col} (median {np.median(nn[col]):.2f})")
     ax.set_xlabel("max Tanimoto similarity of each test molecule to the training set (ECFP4)")

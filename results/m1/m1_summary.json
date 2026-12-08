@@ -31,18 +31,59 @@
       },
       "n_unique_generic": 3671,
       "label_purity_weighted": 0.9130633373934226
+    },
+    "groups": {
+      "key": "transitive closure of Bemis-Murcko scaffold and flat (stereo-free) SMILES",
+      "n_unique_flat_smiles": 11111,
+      "n_stereo_pairs_merged": 2025,
+      "n_unique_groups": 5982,
+      "n_scaffold_groups_absorbed": 740,
+      "largest_group_n": 116,
+      "frac_molecules_in_singleton_groups": 0.29088002436053595
     }
   },
   "split_audit_by_type": {
+    "group": {
+      "('prev_test', 'mean')": 0.4928,
+      "('prev_test', 'std')": 0.0307,
+      "('scaffold_overlap_train_test', 'mean')": 0.0,
+      "('scaffold_overlap_train_test', 'std')": 0.0,
+      "('frac_test_identical_to_train_fp', 'mean')": 0.0026,
+      "('frac_test_identical_to_train_fp', 'std')": 0.002,
+      "('frac_test_stereoisomer_of_train', 'mean')": 0.0,
+      "('frac_test_stereoisomer_of_train', 'std')": 0.0,
+      "('nn_sim_median', 'mean')": 0.6901,
+      "('nn_sim_median', 'std')": 0.0108,
+      "('nn_sim_frac_below_0.4', 'mean')": 0.1354,
+      "('nn_sim_frac_below_0.4', 'std')": 0.0226,
+      "('nn_sim_frac_at_least_0.7', 'mean')": 0.4789,
+      "('nn_sim_frac_at_least_0.7', 'std')": 0.0222
+    },
+    "group_largest_first": {
+      "('prev_test', 'mean')": 0.4426,
+      "('prev_test', 'std')": null,
+      "('scaffold_overlap_train_test', 'mean')": 0.0,
+      "('scaffold_overlap_train_test', 'std')": null,
+      "('frac_test_identical_to_train_fp', 'mean')": 0.0038,
+      "('frac_test_identical_to_train_fp', 'std')": null,
+      "('frac_test_stereoisomer_of_train', 'mean')": 0.0,
+      "('frac_test_stereoisomer_of_train', 'std')": null,
+      "('nn_sim_median', 'mean')": 0.6429,
+      "('nn_sim_median', 'std')": null,
+      "('nn_sim_frac_below_0.4', 'mean')": 0.2357,
+      "('nn_sim_frac_below_0.4', 'std')": null,
+      "('nn_sim_frac_at_least_0.7', 'mean')": 0.3802,
+      "('nn_sim_frac_at_least_0.7', 'std')": null
+    },
     "random": {
-      "('n_test', 'mean')": 1314.0,
-      "('n_test', 'std')": 0.0,
       "('prev_test', 'mean')": 0.5,
       "('prev_test', 'std')": 0.0,
-      "('test_scaffolds', 'mean')": 1097.2,
-      "('test_scaffolds', 'std')": 14.3422,
       "('scaffold_overlap_train_test', 'mean')": 606.6,
       "('scaffold_overlap_train_test', 'std')": 8.735,
+      "('frac_test_identical_to_train_fp', 'mean')": 0.2428,
+      "('frac_test_identical_to_train_fp', 'std')": 0.0096,
+      "('frac_test_stereoisomer_of_train', 'mean')": 0.2388,
+      "('frac_test_stereoisomer_of_train', 'std')": 0.0099,
       "('nn_sim_median', 'mean')": 0.8126,
       "('nn_sim_median', 'std')": 0.0029,
       "('nn_sim_frac_below_0.4', 'mean')": 0.0667,
@@ -50,37 +91,21 @@
       "('nn_sim_frac_at_least_0.7', 'mean')": 0.7705,
       "('nn_sim_frac_at_least_0.7', 'std')": 0.0053
     },
-    "scaffold": {
-      "('n_test', 'mean')": 1315.0,
-      "('n_test', 'std')": 0.0,
+    "scaffoldonly": {
       "('prev_test', 'mean')": 0.4838,
       "('prev_test', 'std')": 0.013,
-      "('test_scaffolds', 'mean')": 687.4,
-      "('test_scaffolds', 'std')": 26.3496,
       "('scaffold_overlap_train_test', 'mean')": 0.0,
       "('scaffold_overlap_train_test', 'std')": 0.0,
+      "('frac_test_identical_to_train_fp', 'mean')": 0.1521,
+      "('frac_test_identical_to_train_fp', 'std')": 0.0086,
+      "('frac_test_stereoisomer_of_train', 'mean')": 0.15,
+      "('frac_test_stereoisomer_of_train', 'std')": 0.0076,
       "('nn_sim_median', 'mean')": 0.7295,
       "('nn_sim_median', 'std')": 0.003,
       "('nn_sim_frac_below_0.4', 'mean')": 0.1083,
       "('nn_sim_frac_below_0.4', 'std')": 0.0157,
       "('nn_sim_frac_at_least_0.7', 'mean')": 0.57,
       "('nn_sim_frac_at_least_0.7', 'std')": 0.0056
-    },
-    "scaffold_largest_first": {
-      "('n_test', 'mean')": 1315.0,
-      "('n_test', 'std')": null,
-      "('prev_test', 'mean')": 0.5468,
-      "('prev_test', 'std')": null,
-      "('test_scaffolds', 'mean')": 1315.0,
-      "('test_scaffolds', 'std')": null,
-      "('scaffold_overlap_train_test', 'mean')": 0.0,
-      "('scaffold_overlap_train_test', 'std')": null,
-      "('nn_sim_median', 'mean')": 0.593,
-      "('nn_sim_median', 'std')": null,
-      "('nn_sim_frac_below_0.4', 'mean')": 0.2859,
-      "('nn_sim_frac_below_0.4', 'std')": null,
-      "('nn_sim_frac_at_least_0.7', 'mean')": 0.3148,
-      "('nn_sim_frac_at_least_0.7', 'std')": null
     }
   },
   "splits_file": "data/splits/herg_karim_splits.csv",
@@ -92,5 +117,5 @@
     "pandas": "3.1.2",
     "scikit-learn": "1.9.1"
   },
-  "runtime_seconds": 348.3
+  "runtime_seconds": 359.5
 }

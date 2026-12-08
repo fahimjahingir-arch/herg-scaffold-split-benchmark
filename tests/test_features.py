@@ -30,3 +30,11 @@ def test_descriptors_known_values():
     assert d["mol_wt"] == pytest.approx(101.19, abs=0.01)
     amide = descriptors(["CC(=O)N(C)C"]).iloc[0]
     assert amide["basic_amines"] == 0  # amide N is not basic
+
+
+def test_flat_smiles_merges_stereoisomers():
+    from hergbench.features import flat_smiles
+
+    assert flat_smiles("C[C@H](N)O") == flat_smiles("C[C@@H](N)O") == "CC(N)O"
+    assert flat_smiles("C/C=C/C") == flat_smiles("C/C=C\C")
+    assert flat_smiles("CCO") != flat_smiles("CCN")

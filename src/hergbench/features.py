@@ -38,6 +38,16 @@ def scaffold(smiles: str, generic: bool = False) -> str:
     return s if s else ACYCLIC
 
 
+def flat_smiles(smiles: str) -> str:
+    """Canonical SMILES with stereochemistry removed.
+
+    This is the grouping key that makes stereoisomers one unit. ECFP fingerprints do not encode
+    stereochemistry, so two molecules sharing a flat SMILES are indistinguishable to a
+    fingerprint model and must never straddle a train/test boundary.
+    """
+    return Chem.MolToSmiles(Chem.MolFromSmiles(smiles), isomericSmiles=False)
+
+
 def morgan_fps(smiles, radius: int = 2, n_bits: int = 2048):
     """Return (uint8 bit matrix, list of RDKit ExplicitBitVect for fast Tanimoto)."""
     gen = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits)
