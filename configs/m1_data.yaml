@@ -1,0 +1,8 @@
+# M1: curation, scaffolds and versioned splits for TDC hERG_Karim
+paths:
+  raw_dir: ${LOCALAPPDATA}/GITHERO/data/herg-scaffold-split-benchmark/raw
+  splits_file: data/splits/herg_karim_splits.csv
+  results_dir: results/m1
+fingerprint: {radius: 2, n_bits: 2048}
+split_fractions: [0.8, 0.1, 0.1]
+seeds: [0, 1, 2, 3, 4]

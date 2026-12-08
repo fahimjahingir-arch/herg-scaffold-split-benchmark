@@ -1,0 +1,61 @@
+"""Morgan fingerprints, interpretable physicochemical descriptors and Bemis-Murcko scaffolds."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from rdkit import Chem, DataStructs
+from rdkit.Chem import Crippen, Descriptors, Lipinski, rdFingerprintGenerator, rdMolDescriptors
+from rdkit.Chem.Scaffolds import MurckoScaffold
+
+ACYCLIC = "<ACYCLIC>"
+
+DESCRIPTORS = {
+    "mol_wt": Descriptors.MolWt,
+    "clogp": Crippen.MolLogP,
+    "tpsa": rdMolDescriptors.CalcTPSA,
+    "hbd": Lipinski.NumHDonors,
+    "hba": Lipinski.NumHAcceptors,
+    "rot_bonds": rdMolDescriptors.CalcNumRotatableBonds,
+    "rings": rdMolDescriptors.CalcNumRings,
+    "aromatic_rings": rdMolDescriptors.CalcNumAromaticRings,
+    "frac_csp3": rdMolDescriptors.CalcFractionCSP3,
+    "heavy_atoms": lambda m: m.GetNumHeavyAtoms(),
+    "basic_amines": lambda m: len(m.GetSubstructMatches(_BASIC_N)),
+}
+# aliphatic amine N not bonded to C=O/S=O/aromatic ring: crude proxy for a protonatable centre,
+# the classic hERG pharmacophore element
+_BASIC_N = Chem.MolFromSmarts("[NX3;H2,H1,H0;!$(N-C=[O,S,N]);!$(N-S(=O)=O);!$(N-a);!$(N#*);!$(N=*)]")
+
+
+def scaffold(smiles: str, generic: bool = False) -> str:
+    """Bemis-Murcko scaffold SMILES; molecules without rings get the explicit ACYCLIC label."""
+    mol = Chem.MolFromSmiles(smiles)
+    core = MurckoScaffold.GetScaffoldForMol(mol)
+    if generic:
+        core = MurckoScaffold.MakeScaffoldGeneric(core)
+    s = Chem.MolToSmiles(core)
+    return s if s else ACYCLIC
+
+
+def morgan_fps(smiles, radius: int = 2, n_bits: int = 2048):
+    """Return (uint8 bit matrix, list of RDKit ExplicitBitVect for fast Tanimoto)."""
+    gen = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits)
+    bvs = [gen.GetFingerprint(Chem.MolFromSmiles(s)) for s in smiles]
+    X = np.zeros((len(bvs), n_bits), dtype=np.uint8)
+    for i, bv in enumerate(bvs):
+        DataStructs.ConvertToNumpyArray(bv, X[i])
+    return X, bvs
+
+
+def descriptors(smiles) -> pd.DataFrame:
+    rows = []
+    for s in smiles:
+        m = Chem.MolFromSmiles(s)
+        rows.append({k: float(f(m)) for k, f in DESCRIPTORS.items()})
+    return pd.DataFrame(rows)
+
+
+def max_tanimoto_to_reference(query_bvs, ref_bvs) -> np.ndarray:
+    """For each query fingerprint, the highest Tanimoto similarity to any reference fingerprint."""
+    return np.array([max(DataStructs.BulkTanimotoSimilarity(q, ref_bvs)) for q in query_bvs])
