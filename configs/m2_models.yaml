@@ -1,0 +1,13 @@
+# M2: models across split types. group_* is the primary (leak-free) split; random_* is the
+# optimistic comparison; scaffoldonly_* quantifies what the stereoisomer leakage was worth.
+paths:
+  splits_file: data/splits/herg_karim_splits.csv
+  cache_dir: ${LOCALAPPDATA}/GITHERO/cache/herg-scaffold-split-benchmark
+  results_dir: results/m2
+fingerprint: {radius: 2, n_bits: 2048}
+split_types: [random, group, scaffoldonly]
+seeds: [0, 1, 2, 3, 4]
+extra_splits: [group_largest_first]
+models: [prevalence, logreg_desc, logreg_fp, rf_fp, hgb_desc]
+threshold_objective: balanced_accuracy
+selection_metric: auprc     # hyperparameters chosen on the validation partition by this metric
