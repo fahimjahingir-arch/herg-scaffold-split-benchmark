@@ -36,5 +36,5 @@ def test_flat_smiles_merges_stereoisomers():
     from hergbench.features import flat_smiles
 
     assert flat_smiles("C[C@H](N)O") == flat_smiles("C[C@@H](N)O") == "CC(N)O"
-    assert flat_smiles("C/C=C/C") == flat_smiles("C/C=C\C")
+    assert flat_smiles("C/C=C/C") == flat_smiles(r"C/C=C\C")
     assert flat_smiles("CCO") != flat_smiles("CCN")
