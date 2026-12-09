@@ -1,0 +1,27 @@
+# M3: where the random-vs-group optimism comes from. The models and the tuning protocol are
+# identical to M2; M3 re-fits them only because it needs the *validation* scores as well, which
+# M2 did not store, and the per-test-molecule nearest-neighbour similarities.
+paths:
+  splits_file: data/splits/herg_karim_splits.csv
+  cache_dir: ${LOCALAPPDATA}/GITHERO/cache/herg-scaffold-split-benchmark
+  results_dir: results/m3
+fingerprint: {radius: 2, n_bits: 2048}
+split_types: [random, group, scaffoldonly]
+seeds: [0, 1, 2, 3, 4]
+extra_splits: [group_largest_first]
+models: [prevalence, logreg_desc, logreg_fp, rf_fp, hgb_desc]
+threshold_objective: balanced_accuracy
+selection_metric: auprc
+# Fixed in advance, not chosen after seeing the scores. 0.4 is the conventional "probably
+# unrelated" line for ECFP4 Tanimoto; 0.7 is roughly where analogue series begin.
+similarity_edges: [0.0, 0.3, 0.4, 0.5, 0.7, 1.01]
+min_bucket_n: 30          # buckets smaller than this get a NaN AUROC rather than a noisy one
+calibration_bins: 10
+matching:
+  n_draws: 200            # similarity-matched subsamples per (model, seed) comparison
+  seed: 7
+reliability_examples:     # (model, split) pairs drawn in the reliability figure
+  - [rf_fp, random_s0]
+  - [rf_fp, group_s0]
+  - [rf_fp, group_largest_first]
+  - [logreg_desc, group_s0]
