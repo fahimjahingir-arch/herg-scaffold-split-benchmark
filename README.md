@@ -14,8 +14,12 @@ scaffold-split test molecules were a stereoisomer of a training molecule**. Remo
 costs another **0.025 AUROC** — about a third of the optimism that remained after switching away
 from random splits.
 
-A third result, from the breakdown in M3: only **34%** of that 0.076 is explained by the shift in
-nearest-neighbour similarity between the two test sets. And on the 5.5% of test molecules that are
+A third result, from the breakdown in M3 and M3b: only **34%** of that 0.076 is explained by the
+shift in nearest-neighbour similarity between the two test sets, and matching on neighbourhood
+density as well explains nothing further. Inside a fixed similarity-by-density cell the
+random-split model is still ahead by about **+0.06**, so most of the optimism is not a harder test
+set at all: it is that a random split leaves analogue series in the *training* set and so builds a
+better model. And on the 5.5% of test molecules that are
 genuinely novel (Tanimoto < 0.3 to anything in training), the random forest falls to **0.613** and
 is beaten, in 5 of 5 seeds, by the logistic regression on 11 physicochemical descriptors that is
 the weakest model everywhere else.
@@ -160,6 +164,63 @@ Expected calibration error on 10 quantile bins, mean over 5 seeds
   regression slightly worse. Recalibration is worth doing for an over-confident model and is not a
   free action otherwise. Because it is monotone, no AUROC changes.
 
+## Is the missing covariate neighbourhood density? (M3b)
+
+M3 ended on a hypothesis: max 1-nearest-neighbour Tanimoto is one order statistic, so the
+unexplained residual should be *neighbourhood density* — how many training analogues a test
+molecule has, not how close the single nearest one is. M3b tests that
+(`scripts/run_m3b.py`, `results/m3b/`, 355 s) by counting, for every test molecule, the training
+molecules at Tanimoto ≥ 0.4, and repeating the matched comparison with density as the covariate
+and with similarity and density jointly. Same machinery, same test sets, so the fractions are
+comparable.
+
+![AUROC by neighbourhood density](results/m3b/auroc_by_density.png)
+
+The splits really do differ in density: a random split leaves each test molecule a median of
+**17** training analogues against the group split's **12**, and 6.7% vs **13.5%** of test
+molecules have none at all. Accuracy rises along that axis too (random forest, group split:
+0.668 → 0.791 → 0.865 → 0.886 across 0 / 1–4 / 5–24 / ≥25 analogues).
+
+**But it is not the missing covariate** (`results/m3b/matching_by_covariate.csv`):
+
+| model | raw gap | matched on similarity (5 cells) | matched on density (4 cells) | matched on **both** (12 cells) |
+|---|---|---|---|---|
+| random forest, ECFP4 | 0.076 | **34%** | 10% | 33% |
+| gradient boosting, descriptors | 0.070 | **43%** | 14% | 43% |
+| logistic regression, ECFP4 | 0.061 | **48%** | 15% | 42% |
+| logistic regression, descriptors | 0.005 | – | – | – |
+
+Density explains less than similarity, and adding it explains nothing extra. Part of the reason is
+visible in the data: a neighbour count taken at the same 0.4 threshold is largely redundant with
+the maximum similarity (Spearman 0.49 random, 0.71 group) and nested inside it — a molecule whose
+nearest neighbour is below 0.4 has zero neighbours at ≥ 0.4 by definition, so 5 of the 12 grid
+cells are empty.
+
+The within-cell table is the decisive one. Inside a single (similarity × density) cell the two
+test sets hold molecules of the same novelty *and* the same density, so anything left cannot be
+test-set composition (`results/m3b/within_cell_gap.csv`, random forest):
+
+| max Tanimoto × analogues | group | random | random − group | n (group / random) |
+|---|---|---|---|---|
+| [0.0, 0.4) × 0 | 0.668 | 0.734 | **+0.066** | 890 / 438 |
+| [0.4, 0.7) × 1–4 | 0.775 | 0.840 | **+0.065** | 997 / 559 |
+| [0.4, 0.7) × 5–24 | 0.864 | 0.849 | −0.014 | 1,153 / 401 |
+| [0.7, 1.0) × 1–4 | 0.848 | 0.912 | **+0.064** | 217 / 524 |
+| [0.7, 1.0) × 5–24 | 0.871 | 0.930 | **+0.059** | 1,316 / 2,180 |
+| [0.7, 1.0) × ≥25 | 0.897 | 0.953 | **+0.056** | 1,616 / 2,358 |
+
+**So the residual is a training-set effect, not a test-set one.** Matching is a test-side
+operation, but the two AUROCs being compared come from two different models: a random split leaves
+whole analogue series inside the training set, so the model it produces is better everywhere —
+including on molecules that are novel relative to its own training set. That reframes the headline
+0.076: about a third of it is "the test set got harder", and the rest is "the training set got
+poorer". Both are properties of the split, which is why a split has to match the deployment
+question rather than be corrected for afterwards. (This is the interpretation consistent with the
+near-constant within-cell gap, not a proof; the clean test would hold the training set fixed and
+vary only the test composition.)
+
+![explained by covariate](results/m3b/explained_by_covariate.png)
+
 ## Data
 
 TDC `hERG_Karim`: binary hERG blockade (1 = blocker, IC50 < 10 µM), from
@@ -209,6 +270,7 @@ py -3 -m venv .venv
 .venv\Scripts\python scripts\run_m1.py --config configs\m1_data.yaml
 .venv\Scripts\python scripts\run_m2.py --config configs\m2_models.yaml
 .venv\Scripts\python scripts\run_m3.py --config configs\m3_analysis.yaml
+.venv\Scripts\python scripts\run_m3b.py --config configs\m3b_density.yaml
 ```
 macOS/Linux:
 ```bash
@@ -218,25 +280,29 @@ python3 -m venv .venv
 LOCALAPPDATA="$HOME/.local/share" .venv/bin/python scripts/run_m1.py --config configs/m1_data.yaml
 LOCALAPPDATA="$HOME/.local/share" .venv/bin/python scripts/run_m2.py --config configs/m2_models.yaml
 LOCALAPPDATA="$HOME/.local/share" .venv/bin/python scripts/run_m3.py --config configs/m3_analysis.yaml
+LOCALAPPDATA="$HOME/.local/share" .venv/bin/python scripts/run_m3b.py --config configs/m3b_density.yaml
 ```
-M1 takes about 6 minutes (the all-pairs similarity audit dominates), M2 about 8 minutes and M3
-about 6 minutes, on a laptop CPU with no GPU. `run_m2.py --subsample 1200` and
-`run_m3.py --subsample 1500` are 1-minute smoke tests. 55 unit tests run in under 20 seconds and
-need neither the download nor a network connection.
+M1 takes about 6 minutes (the all-pairs similarity audit dominates), M2 about 8 minutes, and M3
+and M3b about 6 minutes each, on a laptop CPU with no GPU. `--subsample N` on M2, M3 or M3b gives
+a 1-minute smoke test that writes to a separate `*_smoke` directory. 61 unit tests run in under
+20 seconds and need neither the download nor a network connection.
 
-Every M3 number is deterministic given the versioned split file: the fits are seeded, and the
+Every M3 and M3b number is deterministic given the versioned split file: the fits are seeded, and the
 matched resampling takes its seed from the config.
 
 ## Layout
 ```
 src/hergbench/   data (checksummed download), curate, features, splits, models, evaluate, analysis
-scripts/         run_m1.py (curation + splits), run_m2.py (models), run_m3.py (where the gap comes from)
+scripts/         run_m1.py (curation + splits), run_m2.py (models), run_m3.py (where the gap
+                 comes from), run_m3b.py (density as a competing explanation)
 configs/         one YAML per milestone
 data/splits/     versioned split assignments
 results/m1/      curation audit, split audit, figures
 results/m2/      per-run and summary metrics, optimism table, figure, saved test scores
 results/m3/      similarity buckets, within-bucket gaps, calibration, gap decomposition, figures
-tests/           55 unit tests on synthetic molecules
+results/m3b/     density buckets, similarity-by-density grid, per-covariate matching, figures
+docs/            INTERVIEW.md: the decisions, caveats and numbers behind the write-up
+tests/           61 unit tests on synthetic molecules
 prototypes/      the initial starter script this project grew from (kept for reference)
 ```
 
@@ -251,10 +317,14 @@ prototypes/      the initial starter script this project grew from (kept for ref
 - Five seeds per split type; confidence intervals are not bootstrapped.
 - The novel similarity buckets are small (~72 molecules per seed below Tanimoto 0.3), so
   per-bucket AUROCs carry wide seed-to-seed spread and are read as paired comparisons.
-- The gap decomposition matches on max 1-nearest-neighbour Tanimoto only. It does not match on
-  neighbour *density* or series size, which the within-bucket residual suggests is the larger
-  part of the shift. Matching in the other direction (group test set onto the random mix) is not
-  reported: the random split has too few novel molecules to supply it.
+- Matching is one-directional (random -> group). The reverse would need the random test set to
+  supply the group split's novel tail, and it has too few novel molecules to do so.
+- Density is counted at a single threshold (0.4), fixed in advance. It is partly nested inside the
+  similarity axis, so a lower threshold would make the joint grid less degenerate; that is the
+  obvious next experiment rather than a result reported here.
+- The training-side reading of the residual is the explanation consistent with the near-constant
+  within-cell gap, not a direct test. Holding the training set fixed while varying only the test
+  composition would be that test.
 - The dataset is near-balanced by construction, which real screening decks are not, so prevalence
   and threshold choices here do not transfer to a production cascade.
 
@@ -263,7 +333,8 @@ prototypes/      the initial starter script this project grew from (kept for ref
 - [x] **M1** curation, scaffolds, leak-free grouping, versioned splits, split audit
 - [x] **M2** baselines and models across split types, with the optimism measured
 - [x] **M3** performance vs nearest-neighbour similarity, calibration, decomposition of the gap
-- [ ] **M4** REPORT.md and interview notes
+- [x] **M3b** neighbourhood density tested as the missing covariate, and ruled out
+- [x] **M4** [REPORT.md](REPORT.md) and the [interview cheat sheet](docs/INTERVIEW.md)
 
 ## License
 
