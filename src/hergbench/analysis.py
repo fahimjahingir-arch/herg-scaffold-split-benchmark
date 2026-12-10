@@ -28,6 +28,9 @@ from .evaluate import classification_metrics
 #: left-closed, right-open similarity bucket edges; the final edge is inclusive of 1.0.
 DEFAULT_SIM_EDGES = (0.0, 0.3, 0.4, 0.5, 0.7, 1.01)
 
+#: left-closed, right-open neighbour-count edges: 0, 1-4, 5-24, 25+ training neighbours.
+DEFAULT_DENSITY_EDGES = (0, 1, 5, 25, 10 ** 9)
+
 
 def bucket_names(edges=DEFAULT_SIM_EDGES) -> list[str]:
     """Human-readable labels for the buckets defined by ``edges``."""
@@ -43,7 +46,40 @@ def assign_buckets(similarity, edges=DEFAULT_SIM_EDGES) -> np.ndarray:
     return idx.astype(int)
 
 
-def metric_by_bucket(y, p, buckets, edges=DEFAULT_SIM_EDGES, min_n: int = 30) -> pd.DataFrame:
+def count_bucket_names(edges=DEFAULT_DENSITY_EDGES) -> list[str]:
+    """Labels for integer-count buckets, e.g. ``["0", "1-4", "5-24", ">=25"]``."""
+    names = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        if hi >= 10 ** 9:
+            names.append(f">={lo}")
+        elif hi - lo == 1:
+            names.append(f"{lo}")
+        else:
+            names.append(f"{lo}-{hi - 1}")
+    return names
+
+
+def assign_count_buckets(counts, edges=DEFAULT_DENSITY_EDGES) -> np.ndarray:
+    """Index of the count bucket each integer count falls in; -1 if outside ``edges``."""
+    c = np.asarray(counts, dtype=float)
+    idx = np.digitize(c, np.asarray(edges[1:-1], dtype=float), right=False)
+    idx = np.where((c >= edges[0]) & (c < edges[-1]), idx, -1)
+    return idx.astype(int)
+
+
+def joint_cells(a, b, n_b: int) -> np.ndarray:
+    """Row-major cell index of the two-covariate grid ``a`` x ``b``; -1 if either is -1.
+
+    The point of flattening the grid is that the matching machinery below takes one integer
+    label per molecule, so matching on a joint distribution needs no separate code path.
+    """
+    a = np.asarray(a, dtype=int)
+    b = np.asarray(b, dtype=int)
+    return np.where((a < 0) | (b < 0), -1, a * n_b + b).astype(int)
+
+
+def metric_by_bucket(y, p, buckets, edges=DEFAULT_SIM_EDGES, min_n: int = 30,
+                     labels: list[str] | None = None) -> pd.DataFrame:
     """Per-bucket metrics. AUROC/AUPRC are NaN when a bucket is too small or single-class.
 
     Keeping the small buckets in the table with an explicit NaN is deliberate: dropping them
@@ -53,7 +89,7 @@ def metric_by_bucket(y, p, buckets, edges=DEFAULT_SIM_EDGES, min_n: int = 30) ->
     p = np.asarray(p, dtype=float)
     buckets = np.asarray(buckets, dtype=int)
     rows = []
-    for b, name in enumerate(bucket_names(edges)):
+    for b, name in enumerate(labels if labels is not None else bucket_names(edges)):
         m = buckets == b
         n = int(m.sum())
         row = {"bucket": b, "bucket_label": name, "n": n,
@@ -191,10 +227,11 @@ def matched_metric(y, p, source_buckets, target_buckets, n_buckets: int,
             "matched_n": int(np.mean(sizes)), "draws_used": int(len(vals))}
 
 
-def bucket_shares(buckets, n_buckets: int, edges=DEFAULT_SIM_EDGES) -> pd.DataFrame:
+def bucket_shares(buckets, n_buckets: int, edges=DEFAULT_SIM_EDGES,
+                  labels: list[str] | None = None) -> pd.DataFrame:
     """Fraction of a set falling in each similarity bucket."""
     b = np.asarray(buckets, dtype=int)
-    names = bucket_names(edges)
+    names = labels if labels is not None else bucket_names(edges)
     return pd.DataFrame({"bucket": range(n_buckets),
                          "bucket_label": [names[i] for i in range(n_buckets)],
                          "n": [int((b == i).sum()) for i in range(n_buckets)],

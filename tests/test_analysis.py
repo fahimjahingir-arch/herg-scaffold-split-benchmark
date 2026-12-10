@@ -169,3 +169,69 @@ def test_bucket_shares_sums_to_one():
     tab = bucket_shares(b, 5)
     assert tab["share"].sum() == pytest.approx(1.0)
     assert tab.loc[4, "n"] == 3
+
+
+def test_count_bucket_names_and_assignment():
+    from hergbench.analysis import DEFAULT_DENSITY_EDGES, assign_count_buckets, count_bucket_names
+
+    assert count_bucket_names() == ["0", "1-4", "5-24", ">=25"]
+    assert count_bucket_names(DEFAULT_DENSITY_EDGES)[-1] == ">=25"
+    counts = [0, 1, 4, 5, 24, 25, 10_000]
+    assert list(assign_count_buckets(counts)) == [0, 1, 1, 2, 2, 3, 3]
+    assert list(assign_count_buckets([-1])) == [-1]
+
+
+def test_joint_cells_is_a_bijection_on_the_grid():
+    from hergbench.analysis import joint_cells
+
+    a = np.array([0, 0, 1, 2, 2])
+    b = np.array([0, 3, 1, 0, 3])
+    cells = joint_cells(a, b, 4)
+    assert list(cells) == [0, 3, 5, 8, 11]
+    assert list(cells // 4) == list(a) and list(cells % 4) == list(b)
+    assert list(joint_cells([-1, 1], [2, -1], 4)) == [-1, -1]
+
+
+def test_metric_by_bucket_accepts_explicit_labels():
+    y = np.array([0, 1] * 60)
+    p = np.concatenate([np.linspace(0, 1, 60), np.linspace(0, 1, 60)])
+    buckets = np.array([0] * 60 + [1] * 60)
+    tab = metric_by_bucket(y, p, buckets, min_n=10, labels=["0", "1-4"])
+    assert list(tab["bucket_label"]) == ["0", "1-4"]
+    assert tab["n"].sum() == 120
+
+
+def test_matching_on_a_density_covariate_removes_a_density_driven_gap():
+    """A model whose accuracy depends on neighbourhood density, not on max similarity.
+
+    Every molecule sits in the same similarity bucket, so matching on similarity can do nothing,
+    while matching on the density covariate must close the gap. This is the planted version of
+    the M3b question.
+    """
+    from hergbench.analysis import joint_cells
+    from hergbench.evaluate import classification_metrics
+
+    rng = np.random.default_rng(21)
+
+    def make(n_sparse, n_dense):
+        y = rng.integers(0, 2, n_sparse + n_dense)
+        p = np.concatenate([rng.random(n_sparse),                      # sparse: noise
+                            y[n_sparse:] * 0.5 + rng.random(n_dense) * 0.4])
+        sim_bucket = np.full(n_sparse + n_dense, 3)                    # identical similarity
+        dens_bucket = np.array([0] * n_sparse + [3] * n_dense)
+        return y, p, sim_bucket, dens_bucket
+
+    ys, ps, sim_s, den_s = make(100, 900)        # random split: dense neighbourhoods
+    yt, pt, sim_t, den_t = make(700, 300)        # group split: sparse neighbourhoods
+    pooled_s = classification_metrics(ys, ps, 0.5)["auroc"]
+    pooled_t = classification_metrics(yt, pt, 0.5)["auroc"]
+    assert pooled_s - pooled_t > 0.1
+
+    on_sim = matched_metric(ys, ps, sim_s, sim_t, 5, n_draws=40, seed=3)
+    on_den = matched_metric(ys, ps, den_s, den_t, 4, n_draws=40, seed=3)
+    on_joint = matched_metric(ys, ps, joint_cells(sim_s, den_s, 4),
+                              joint_cells(sim_t, den_t, 4), 20, n_draws=40, seed=3)
+    # similarity explains nothing here; density explains nearly all of it
+    assert abs(on_sim["auroc_matched"] - pooled_s) < 0.02
+    assert abs(on_den["auroc_matched"] - pooled_t) < 0.05
+    assert abs(on_joint["auroc_matched"] - pooled_t) < 0.05

@@ -69,3 +69,23 @@ def descriptors(smiles) -> pd.DataFrame:
 def max_tanimoto_to_reference(query_bvs, ref_bvs) -> np.ndarray:
     """For each query fingerprint, the highest Tanimoto similarity to any reference fingerprint."""
     return np.array([max(DataStructs.BulkTanimotoSimilarity(q, ref_bvs)) for q in query_bvs])
+
+
+def neighbour_profile(query_bvs, ref_bvs, thresholds=(0.3, 0.4, 0.5, 0.7)):
+    """Max Tanimoto and neighbour counts for each query, in one pass over the reference set.
+
+    ``counts[i, k]`` is the number of reference molecules at Tanimoto >= ``thresholds[k]`` from
+    query ``i``. The maximum similarity is a single order statistic and says nothing about how
+    many close relatives a molecule has. The counts measure the *density* of its neighbourhood,
+    which is what separates a molecule sitting inside an intact analogue series from one with a
+    single distant relative at the same max similarity.
+    """
+    thr = np.asarray(thresholds, dtype=float)
+    mx = np.zeros(len(query_bvs), dtype=float)
+    counts = np.zeros((len(query_bvs), len(thr)), dtype=np.int32)
+    for i, q in enumerate(query_bvs):
+        sims = np.asarray(DataStructs.BulkTanimotoSimilarity(q, ref_bvs), dtype=float)
+        if sims.size:
+            mx[i] = sims.max()
+            counts[i] = (sims[:, None] >= thr[None, :]).sum(axis=0)
+    return mx, counts
