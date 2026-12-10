@@ -1,0 +1,9 @@
+split_type,bucket,bucket_label,n,share,median_neighbours_in_bucket
+random,0,0,438,0.0667,0.0
+random,1,1-4,1083,0.1648,2.0
+random,2,5-24,2581,0.3928,13.0
+random,3,>=25,2468,0.3756,47.0
+group,0,0,890,0.1354,0.0
+group,1,1-4,1214,0.1846,2.0
+group,2,5-24,2469,0.3755,13.0
+group,3,>=25,2002,0.3045,49.0

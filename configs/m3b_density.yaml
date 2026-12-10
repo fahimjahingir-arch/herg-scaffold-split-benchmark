@@ -1,0 +1,30 @@
+# M3b: M3 matched the two test sets on max 1-nearest-neighbour Tanimoto and left 56-66% of the
+# random-vs-group gap unexplained. This run tests the explanation M3 proposed for that residual:
+# that the missing covariate is neighbourhood *density* (how many training analogues a test
+# molecule has), not the distance to its single closest neighbour.
+paths:
+  splits_file: data/splits/herg_karim_splits.csv
+  cache_dir: ${LOCALAPPDATA}/GITHERO/cache/herg-scaffold-split-benchmark
+  results_dir: results/m3b
+fingerprint: {radius: 2, n_bits: 2048}
+split_types: [random, group]
+seeds: [0, 1, 2, 3, 4]
+models: [rf_fp, logreg_fp, hgb_desc, logreg_desc]
+threshold_objective: balanced_accuracy
+selection_metric: auprc
+# Same edges as M3, so the similarity-only match reproduces the M3 number exactly.
+similarity_edges: [0.0, 0.3, 0.4, 0.5, 0.7, 1.01]
+# A covariate with more cells splits the test set more finely and therefore shrinks the matched
+# subsample. To compare covariates fairly, the joint grid uses a 3-level similarity axis, and the
+# similarity-only match is also reported on those same 3 levels.
+joint_similarity_edges: [0.0, 0.4, 0.7, 1.01]
+# "Neighbour" means a training molecule at ECFP4 Tanimoto >= this. 0.4 is the conventional
+# "probably unrelated" line for this fingerprint, so a count above it is a count of plausible
+# analogues. Counted thresholds are all cached; this one selects the axis used for bucketing.
+density_thresholds: [0.3, 0.4, 0.5, 0.7]
+density_threshold: 0.4
+density_edges: [0, 1, 5, 25, 1000000000]   # 0 / 1-4 / 5-24 / 25+ analogues in training
+min_bucket_n: 30
+matching:
+  n_draws: 200
+  seed: 11
