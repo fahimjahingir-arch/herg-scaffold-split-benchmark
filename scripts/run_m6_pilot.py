@@ -64,9 +64,14 @@ def main() -> None:
     if "mol_id" not in splits.columns:
         splits = splits.reset_index().rename(columns={"index": "i"})
         splits["mol_id"] = splits["i"].map(lambda i: f"M{i:05d}")
-    cohort = P.select_cohort(splits, int(cfg["n_molecules"]), split_col=cfg["split_col"])
-    cohort[["mol_id", "smiles", "n_heavy", "n_rot", "charge", "mw"]].to_csv(
-        out_dir / "cohort.csv", index=False)
+    if cfg.get("cohort_csv"):
+        # A frozen cohort selected elsewhere (the M7 subset): used as-is, never re-sampled.
+        cohort = pd.read_csv(cfg["cohort_csv"])
+    else:
+        cohort = P.select_cohort(splits, int(cfg["n_molecules"]), split_col=cfg["split_col"])
+    keep = [c for c in ("mol_id", "smiles", "n_heavy", "n_rot", "charge", "mw")
+            if c in cohort.columns]
+    cohort[keep].to_csv(out_dir / "cohort.csv", index=False)
 
     version = qm.tool_version(cfg["xtb_executable"])
     jobs = build_jobs(cohort, cfg, scratch, version)

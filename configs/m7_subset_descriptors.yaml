@@ -1,0 +1,20 @@
+# Descriptor computation for the FROZEN M7 subset: 2,407 molecules in 1,082 whole groups,
+# original group_s0 partitions preserved, selected label-blind by stable group-id hash.
+# Not a new cohort rule - the cohort file is read as-is.
+splits_csv: data/splits/herg_karim_splits.csv
+cohort_csv: results/m7_subset_cohort.csv
+out_dir: results/m7_descriptors
+scratch_dir: /tmp/m7desc
+split_col: group_s0
+n_molecules: 2407
+
+n_conformers: 5
+n_conformers_qm: 3
+conformer_seed: 12648430
+
+xtb_executable: /home/fahimresearch/githero/herg/envs/xtb/bin/xtb
+method: gfn2
+solvent: null
+threads: 1
+timeout: 900
+workers: 6

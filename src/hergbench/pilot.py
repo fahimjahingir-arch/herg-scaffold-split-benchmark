@@ -184,3 +184,49 @@ def compare_runs(first: pd.DataFrame, second: pd.DataFrame, *,
             "worst_by_column": dict(sorted(worst_by_column.items(),
                                            key=lambda kv: -kv[1])[:5]),
             "mismatches": mismatches[:20]}
+
+
+def select_subset_groups(splits: pd.DataFrame, n_target: int, *, split_col: str,
+                         group_col: str = "group", id_col: str = "mol_id",
+                         parts=("train", "valid", "test")) -> pd.DataFrame:
+    """Freeze a subset of the benchmark by taking **whole groups**, label-blind.
+
+    The subset exists because computing descriptors for all 13,136 molecules costs ~28
+    core-hours. Three properties are non-negotiable if the subset is to answer the same
+    question as the full set:
+
+    * **whole groups only** - splitting a group across the subset boundary would put
+      near-duplicate chemistry inside and outside the cohort, which is the leak the group key
+      exists to prevent;
+    * **the original partition labels are preserved**, never recomputed. Re-splitting the
+      subset would create a different benchmark and quietly discard the frozen split;
+    * **deterministic and label-blind** - groups are ordered by a stable hash of the group id,
+      not by id order (which can track dataset provenance) and not by any property of the
+      labels. The same subset comes back on any machine.
+
+    Partition proportions are matched to the target by filling each partition's quota in hash
+    order, so the subset keeps roughly the split's own train/valid/test balance.
+    """
+    import hashlib
+
+    df = splits[splits[split_col].isin(parts)].copy()
+    shares = df[split_col].value_counts(normalize=True)
+
+    def order_key(g: str) -> str:
+        return hashlib.sha256(str(g).encode()).hexdigest()
+
+    keep_groups: list = []
+    for part in parts:
+        quota = int(round(n_target * float(shares.get(part, 0.0))))
+        sub = df[df[split_col] == part]
+        sizes = sub.groupby(group_col).size()
+        ordered = sorted(sizes.index, key=order_key)
+        taken = 0
+        for g in ordered:
+            if taken >= quota:
+                break
+            keep_groups.append(g)
+            taken += int(sizes[g])
+    out = df[df[group_col].isin(keep_groups)].copy()
+    props = pd.DataFrame([molecule_properties(s) for s in out["smiles"]], index=out.index)
+    return out.join(props).sort_values(id_col).reset_index(drop=True)

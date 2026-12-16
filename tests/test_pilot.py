@@ -167,3 +167,55 @@ class TestJobRunner:
                             xtb_version=None)
         out = P.run_one(job)
         assert out["qm"] and out["qm"][0]["status"] == "missing_tool"
+
+
+def grouped_splits(n: int = 400) -> pd.DataFrame:
+    """Groups of 4 molecules; the partition is a property of the GROUP, as in the real file."""
+    rows = []
+    for i in range(n):
+        gi = i // 4
+        part = "train" if gi % 10 < 8 else ("valid" if gi % 10 == 8 else "test")
+        rows.append({"mol_id": f"M{i:05d}", "smiles": "CCO" + "C" * (i % 5),
+                     "label": i % 2, "group": f"G{gi:04d}", "group_s0": part})
+    return pd.DataFrame(rows)
+
+
+class TestSubsetSelection:
+    def test_groups_are_never_split(self):
+        df = grouped_splits()
+        sub = P.select_subset_groups(df, 100, split_col="group_s0")
+        for g, grp in sub.groupby("group"):
+            assert len(grp) == int((df["group"] == g).sum())
+
+    def test_original_partition_labels_are_preserved(self):
+        df = grouped_splits()
+        sub = P.select_subset_groups(df, 100, split_col="group_s0")
+        truth = df.set_index("mol_id")["group_s0"]
+        assert (sub.set_index("mol_id")["group_s0"] == truth[sub["mol_id"]].values).all()
+
+    def test_all_three_partitions_present(self):
+        sub = P.select_subset_groups(grouped_splits(), 120, split_col="group_s0")
+        assert set(sub["group_s0"]) == {"train", "valid", "test"}
+
+    def test_is_deterministic(self):
+        df = grouped_splits()
+        a = P.select_subset_groups(df, 100, split_col="group_s0")
+        b = P.select_subset_groups(df.sample(frac=1, random_state=5), 100, split_col="group_s0")
+        assert list(a["mol_id"]) == list(b["mol_id"])
+
+    def test_label_blind(self):
+        df = grouped_splits()
+        flipped = df.assign(label=1 - df["label"])
+        assert (list(P.select_subset_groups(df, 100, split_col="group_s0")["mol_id"])
+                == list(P.select_subset_groups(flipped, 100, split_col="group_s0")["mol_id"]))
+
+    def test_roughly_matches_the_requested_size(self):
+        sub = P.select_subset_groups(grouped_splits(), 120, split_col="group_s0")
+        assert 90 <= len(sub) <= 150
+
+    def test_partition_balance_is_approximately_kept(self):
+        df = grouped_splits()
+        sub = P.select_subset_groups(df, 200, split_col="group_s0")
+        full_share = (df["group_s0"] == "train").mean()
+        sub_share = (sub["group_s0"] == "train").mean()
+        assert abs(full_share - sub_share) < 0.1

@@ -1,0 +1,17 @@
+# M7 on the frozen subset. The cohort and the split were fixed before any model was fitted;
+# the 0.02 AUROC threshold comes from docs/RESEARCH_PROTOCOL.md and lives in code as
+# benchmark.MEANINGFUL_DELTA.
+splits_csv: data/splits/herg_karim_splits.csv
+cohort_csv: results/m7_subset_cohort.csv
+qm_features_csv: results/m7_descriptors/qm_features.csv
+out_dir: results/m7
+part_col: group_s0
+
+models: [logreg, hgb]
+primary_model: hgb        # the stronger classical family in M2; chosen before this run
+n_boot: 2000
+seed: 0
+
+# Same subset, same features, the other frozen split seeds. Exploratory consistency only:
+# the seeds share molecules, so they are not independent replications and are never pooled.
+consistency_split_cols: [group_s1, group_s2, group_s3, group_s4]
