@@ -122,11 +122,11 @@
       "b": "classical+extra",
       "status": "exploratory",
       "auroc_a": 0.7179395839270447,
-      "auroc_b": 0.7235679680820747,
-      "observed_delta": -0.005628384155029975,
-      "ci_low": -0.028840400213242808,
-      "ci_high": 0.016023771614338808,
-      "frac_above_zero": 0.3085,
+      "auroc_b": 0.728662011969222,
+      "observed_delta": -0.010722428042177268,
+      "ci_low": -0.04433305530450151,
+      "ci_high": 0.026245074123966643,
+      "frac_above_zero": 0.281,
       "n_boot": 2000,
       "n_discarded": 0,
       "n_groups": 127,
@@ -142,7 +142,7 @@
       "observed_delta": -0.009190652607580452,
       "ci_low": -0.031730621280671674,
       "ci_high": 0.012546732392611356,
-      "frac_above_zero": 0.199,
+      "frac_above_zero": 0.1985,
       "n_boot": 2000,
       "n_discarded": 0,
       "n_groups": 127,
@@ -202,11 +202,11 @@
       "b": "classical+extra",
       "status": "exploratory",
       "auroc_a": 0.7520661157024793,
-      "auroc_b": 0.7574451410658307,
-      "observed_delta": -0.005379025363351442,
-      "ci_low": -0.05742793196848184,
-      "ci_high": 0.053887324949787534,
-      "frac_above_zero": 0.4415,
+      "auroc_b": 0.7464733542319749,
+      "observed_delta": 0.005592761470504359,
+      "ci_low": -0.05347442886505388,
+      "ci_high": 0.06574202583661941,
+      "frac_above_zero": 0.595,
       "n_boot": 2000,
       "n_discarded": 0,
       "n_groups": 127,
@@ -286,8 +286,8 @@
       "status": "ok",
       "n_test": 260,
       "auroc_classical_qm": 0.7674501213664082,
-      "auroc_classical": 0.7863359185364988,
-      "delta": -0.018885797170090535
+      "auroc_classical": 0.7863359185364986,
+      "delta": -0.018885797170090424
     },
     {
       "split_col": "group_s2",
@@ -304,8 +304,8 @@
       "status": "ok",
       "n_test": 219,
       "auroc_classical_qm": 0.6331590487434643,
-      "auroc_classical": 0.633285545623208,
-      "delta": -0.0001264968797437538
+      "auroc_classical": 0.6332855456232079,
+      "delta": -0.00012649687974364276
     },
     {
       "split_col": "group_s3",
@@ -351,7 +351,7 @@
     {
       "name": "classical+extra",
       "kind": "control",
-      "n_features": 14,
+      "n_features": 32,
       "description": "classical plus an equally sized block of extra classical descriptors"
     },
     {
@@ -367,10 +367,10 @@
       "description": "QM descriptors alone"
     }
   ],
-  "wall_clock_s": 105.7,
+  "wall_clock_s": 248.2,
   "environment": {
-    "python": "3.12.3",
-    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "python": "3.13.7",
+    "platform": "Windows-11-10.0.26200-SP0",
     "rdkit": "2026.09.3"
   }
 }

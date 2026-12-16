@@ -100,14 +100,22 @@ def main() -> None:
             df = df.merge(man[["mol_id", *have]], on="mol_id", how="left")
 
     # Classical features: the repository's existing 11 descriptors, plus an equally sized
-    # block of EXTRA classical descriptors used only as the dimension control.
+    # block of EXTRA classical descriptors used only as the dimension control. The extra block
+    # is computed here rather than reused from the cohort's bookkeeping columns, which are
+    # renamed copies of three classical descriptors and so would make the control a no-op.
     desc = F.descriptors(df["smiles"])
     desc.columns = [f"desc_{c}" for c in desc.columns]
     df = pd.concat([df, desc.set_index(df.index)], axis=1)
     classical = list(desc.columns)
-    extra = [c for c in ("n_heavy", "n_rot", "mw") if c in df.columns]
 
     qm = [c for c in B.qm_columns(df) if df[c].notna().any()]
+
+    extra_frame = F.extra_descriptors(df["smiles"])
+    extra_frame.columns = [f"extra_{c}" for c in extra_frame.columns]
+    df = pd.concat([df, extra_frame.set_index(df.index)], axis=1)
+    extra = list(extra_frame.columns)[: len(qm)]
+    B.assert_distinct(df, classical, extra)
+
     blocks = B.build_blocks(classical, qm, extra, list(B.QM_CONTROL_COLUMNS))
 
     cov = B.coverage_by_stratum(df, qm)

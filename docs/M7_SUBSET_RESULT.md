@@ -27,7 +27,7 @@ Logistic regression agrees in direction and is tighter: -0.0078 (CI -0.031 to +0
 
 | comparison | delta (hgb) | reading |
 |---|---|---|
-| QM vs equally many extra classical columns | -0.0054 | adding QM is no better than adding the same number of ordinary descriptors |
+| QM vs equally many extra classical columns | **+0.0056** (CI -0.054 to +0.066) | adding 21 QM columns is no worse, and no better, than adding 21 more ordinary descriptors |
 | QM vs size/coverage controls only | -0.0022 | the QM block adds nothing over its own bookkeeping columns |
 | **shuffled-QM vs classical** (negative control) | -0.0296 | the harness is not leaking: permuted QM does not help |
 | QM alone vs classical | **-0.167** (CI -0.280 to -0.061) | **meaningful degradation** - QM descriptors alone are much worse than 11 classical ones |
@@ -68,7 +68,9 @@ when it is not yet provable.
   this larger sample).
 - It does say the cheap version of the hypothesis is dead: single-point GFN2 descriptors on
   MMFF geometries, summarized over three conformers, add nothing to 11 classical descriptors
-  that an equal number of extra classical columns would not add.
+  that an equal number of extra classical columns would not add either. The dimension control
+  is the sharper way to say this: 21 more classical descriptors move test AUROC to 0.747 and 21
+  QM columns move it to 0.752, and the interval between those two spans zero.
 - The literature audit predicted this (no published controlled ablation shows a gain), and the
   pilot's conformer-dependence finding gives a mechanism: the gap moves >0.1 eV with conformer
   choice for two-thirds of molecules, so a three-conformer summary may be too noisy to carry
@@ -76,5 +78,28 @@ when it is not yet provable.
 
 ## Cost
 
-Descriptors: 2,370 molecules, 7,047 calculations, 39 min wall at 6 workers = **3.9 core-hours**
-(inside the ~6 authorized). Benchmark: 109 s. xTB median 0.244 s per calculation.
+Descriptors: 2,407 molecules submitted, **7,084 calculations run and 7,047 returning a usable
+result**, 39 min wall at 6 workers = **3.9 core-hours** (inside the ~6 authorized). The 2,370
+figure above is the matched complete-case cohort, not the number computed. Benchmark: 248 s
+after the control was widened to 32 columns, from 106 s before. xTB median 0.244 s per
+calculation.
+
+
+## Correction to the first version of this result (2026-12-16)
+
+The `classical+extra` control in the run first committed here was not a control. It added three
+columns (`n_heavy`, `n_rot`, `mw`) that are renamed copies of three descriptors already in the
+classical block, where the protocol calls for as many extra columns as there are QM ones. A
+duplicate column cannot change a tree model's splits, so `classical+extra` scored
+*bit-identically* to `classical` - 0.7574451410658307 against 0.7574451410658307 - and the
+control's delta was simply the primary comparison restated.
+
+`build_blocks` now refuses a short or overlapping extra block, `assert_distinct` refuses one
+that duplicates a classical column by value, and the script computes 21 genuinely distinct 2D
+descriptors for the purpose. Re-running the benchmark changed **one row per model and nothing
+else**: the primary comparison, the size control, the negative control and `qm_only` are all
+bit-identical to the first run. The hgb control delta moved from -0.0054 to +0.0056.
+
+Worth recording why this survived its tests: a test did assert that the control and the QM
+block have the same width, but on a fixture supplying two extra columns against two QM ones.
+The invariant held on the fixture and failed in the real run at 3 against 21.

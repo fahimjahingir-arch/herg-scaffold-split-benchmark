@@ -55,22 +55,54 @@ def build_blocks(classical: list[str], qm: list[str], extra_classical: list[str]
                  controls: list[str]) -> list[Block]:
     """The blocks the primary and secondary comparisons need.
 
-    ``extra_classical`` must be the same length as ``qm``: it is the honest counterfactual for
-    "we added N columns", and without it an improvement from the QM block cannot be told apart
-    from an improvement from more columns.
+    ``extra_classical`` must be the same length as ``qm`` and disjoint from ``classical``: it
+    is the honest counterfactual for "we added N columns", and without it an improvement from
+    the QM block cannot be told apart from an improvement from more columns.
+
+    Both requirements are enforced, because violating either makes the control useless while
+    leaving it looking like a result. Too few extra columns and it is not the same dimension;
+    a repeated column and the block scores *identically* to ``classical``, since a tree splits
+    the same way on a duplicate - so the control collapses into the primary comparison and
+    still reports a plausible-looking delta.
     """
+    if len(extra_classical) != len(qm):
+        raise ValueError(
+            f"the dimension control needs exactly as many extra classical columns as QM "
+            f"columns, got {len(extra_classical)} extra for {len(qm)} QM")
+    repeated = sorted(set(extra_classical) & set(classical))
+    if repeated:
+        raise ValueError(
+            f"extra classical columns must be disjoint from the classical block; "
+            f"these are in both: {repeated}")
     base = tuple(classical)
     return [
         Block("classical", base, "classical", "the existing descriptor block"),
         Block("classical+qm", base + tuple(qm), "qm",
               "classical plus QM descriptors - the primary comparison"),
-        Block("classical+extra", base + tuple(extra_classical[: len(qm)]), "control",
+        Block("classical+extra", base + tuple(extra_classical), "control",
               "classical plus an equally sized block of extra classical descriptors"),
         Block("classical+size", base + tuple(controls), "control",
               "classical plus the QM block's size/coverage controls only"),
         Block("qm_only", tuple(qm), "qm", "QM descriptors alone"),
     ]
 
+
+def assert_distinct(frame: pd.DataFrame, classical: list[str], extra: list[str]) -> None:
+    """Fail if any extra column carries the same values as a classical one.
+
+    The name check in :func:`build_blocks` does not catch a column that is a renamed copy -
+    ``n_heavy`` beside ``desc_heavy_atoms``, say. Only comparing values does, and it has to
+    happen on the real frame rather than on names alone.
+    """
+    duplicates = []
+    for e in extra:
+        for c in classical:
+            a, b = frame[e].to_numpy(float), frame[c].to_numpy(float)
+            if np.allclose(a, b, rtol=0, atol=0, equal_nan=True):
+                duplicates.append(f"{e} == {c}")
+    if duplicates:
+        raise ValueError("extra classical columns duplicate classical ones by value, which "
+                         f"would make the dimension control a no-op: {duplicates}")
 
 def matched_cohort(features: pd.DataFrame, qm: list[str]) -> tuple[pd.DataFrame, dict]:
     """Rows where every QM column is present - the complete-case cohort all blocks share.

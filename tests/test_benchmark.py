@@ -47,12 +47,65 @@ class TestBlocks:
         by = {b.name: b for b in blocks}
         assert by["classical+extra"].n_features == by["classical+qm"].n_features
 
+    def test_a_short_extra_block_is_refused(self):
+        """The control is only a control at equal dimension, so a short list must not pass.
+
+        This is the bug the first M7 run shipped: three extra columns against twenty-one QM
+        ones, silently truncated, reported as "equally many".
+        """
+        with pytest.raises(ValueError, match="as many extra classical columns"):
+            B.build_blocks(["desc_a", "desc_b"],
+                           ["qm_gap_ev_mean", "qm_dipole_debye_mean"],
+                           ["extra_a"], list(B.QM_CONTROL_COLUMNS))
+
+    def test_an_extra_column_reused_from_the_classical_block_is_refused(self):
+        with pytest.raises(ValueError, match="disjoint"):
+            B.build_blocks(["desc_a", "desc_b"], ["qm_gap_ev_mean"], ["desc_a"],
+                           list(B.QM_CONTROL_COLUMNS))
+
+
     def test_every_block_is_a_superset_of_nothing_unexpected(self):
         blocks = B.build_blocks(["desc_a"], ["qm_gap_ev_mean"], ["extra_a"],
                                 list(B.QM_CONTROL_COLUMNS))
         assert {b.name for b in blocks} == {"classical", "classical+qm", "classical+extra",
                                             "classical+size", "qm_only"}
 
+
+class TestDistinctColumns:
+    def test_a_renamed_copy_of_a_classical_column_is_caught(self):
+        """The other half of the same bug: a different name, identical values.
+
+        ``n_heavy`` beside ``desc_heavy_atoms`` passes every name check and still makes the
+        control a no-op, because a tree splits identically on a repeated column.
+        """
+        df = frame()
+        df["desc_heavy_atoms"] = df["n_heavy"].astype(float)
+        with pytest.raises(ValueError, match="no-op"):
+            B.assert_distinct(df, ["desc_heavy_atoms"], ["n_heavy"])
+
+    def test_genuinely_different_columns_pass(self):
+        df = frame()
+        B.assert_distinct(df, ["desc_a", "desc_b"], ["extra_a", "extra_b"])
+
+    def test_a_duplicated_column_really_does_leave_the_score_unchanged(self):
+        """Why the checks above matter, rather than being style: prove the no-op.
+
+        A duplicate column cannot move a tree model's predictions, so a control built from one
+        reports exactly the primary comparison's delta while looking like a second result.
+        """
+        from sklearn.ensemble import HistGradientBoostingClassifier
+        from sklearn.metrics import roc_auc_score
+        rng = np.random.default_rng(0)
+        n = 400
+        a, b = rng.normal(size=n), rng.normal(size=n)
+        y = (a + 0.5 * b + rng.normal(scale=0.5, size=n) > 0).astype(int)
+        X1 = np.column_stack([a, b])
+        X2 = np.column_stack([a, b, a])          # the third column is a renamed copy
+        scores = []
+        for X in (X1, X2):
+            m = HistGradientBoostingClassifier(max_iter=60, random_state=0).fit(X[:300], y[:300])
+            scores.append(roc_auc_score(y[300:], m.predict_proba(X[300:])[:, 1]))
+        assert scores[0] == scores[1]
 
 class TestMatchedCohort:
     def test_drops_only_incomplete_rows_and_reports_them(self):
