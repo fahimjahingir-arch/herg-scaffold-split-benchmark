@@ -23,3 +23,6 @@ method: gfn2
 solvent: null
 threads: 1                      # bounded, so per-calculation timings are meaningful
 timeout: 600
+
+# The small pilot runs serially: its timings are what the cost projection is built from.
+workers: 1

@@ -1,160 +1,155 @@
-"""M6: QM feasibility pilot - can we compute xTB descriptors here, at what cost and coverage?
+"""M6: QM feasibility pilot - coverage, cost and determinism. No labels, no model.
 
     python scripts/run_m6_pilot.py --config configs/m6_pilot.yaml
+    python scripts/run_m6_pilot.py --config configs/m6_expansion.yaml --repeat 10
 
-This is an **engineering feasibility** run, not evidence about the research question. It
-produces no model, fits nothing and touches no label: molecules are selected label-blind from
-training partitions only, by a deterministic rule, and the outputs are coverage, failure
-strata and timing.
+``--repeat N`` runs the first N molecules of the cohort a second time, in fresh working
+directories, and compares the descriptor tables. That is the pilot's repeat-determinism
+acceptance criterion; it is a flag rather than a separate script so it cannot drift from the
+code path it is meant to check.
+
+This is engineering feasibility, not evidence about the research question: molecules are
+selected label-blind from training partitions only, nothing is fitted, and the outputs are
+coverage, failure strata and timing.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import platform
+import shutil
 import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import yaml
-from rdkit import Chem, RDLogger
-from rdkit.Chem import Descriptors, rdMolDescriptors
 
-from hergbench import conformers as C
+from hergbench import pilot as P
 from hergbench import qm, qm_features as QF
 
-RDLogger.DisableLog("rdApp.*")
+
+def build_jobs(cohort: pd.DataFrame, cfg: dict, scratch: Path, version: str | None):
+    return [P.MoleculeJob(mol_id=r.mol_id, smiles=r.smiles, charge=int(r.charge),
+                          n_heavy=int(r.n_heavy), n_conformers=int(cfg["n_conformers"]),
+                          n_conformers_qm=int(cfg["n_conformers_qm"]),
+                          conformer_seed=int(cfg.get("conformer_seed", 0xC0FFEE)),
+                          xtb_executable=cfg["xtb_executable"], scratch_dir=str(scratch),
+                          method=cfg.get("method", "gfn2"), solvent=cfg.get("solvent"),
+                          timeout=int(cfg.get("timeout", 600)),
+                          threads=int(cfg.get("threads", 1)), xtb_version=version)
+            for r in cohort.itertuples()]
 
 
-def select_molecules(splits: pd.DataFrame, n: int, *, split_col: str, seed: int,
-                     strata: int = 5) -> pd.DataFrame:
-    """Deterministic, label-blind selection spanning size, flexibility and charge.
-
-    Rules that matter for the later benchmark's integrity:
-
-    * **training partitions only** - a pilot that touched validation or test molecules would
-      contaminate the frozen evaluation before it is run;
-    * **label-blind** - the label column is never read here, so molecules cannot be chosen
-      for being easy or for being errors of an existing model;
-    * **deterministic** - sorted by molecule id within strata, with a fixed seed, so the same
-      cohort comes back on a rerun and the molecule ids stay stable.
-    """
-    train = splits[splits[split_col] == "train"].copy()
-    props = []
-    for smi in train["smiles"]:
-        mol = Chem.MolFromSmiles(smi)
-        props.append((mol.GetNumHeavyAtoms(), rdMolDescriptors.CalcNumRotatableBonds(mol),
-                      Chem.GetFormalCharge(mol), Descriptors.MolWt(mol)) if mol
-                     else (np.nan,) * 4)
-    train[["n_heavy", "n_rot", "charge", "mw"]] = pd.DataFrame(props, index=train.index)
-    train = train.dropna(subset=["n_heavy"])
-
-    # Size strata, then within each stratum alternate low/high flexibility, so the cohort is
-    # not accidentally all rigid aromatics.
-    train["size_stratum"] = pd.qcut(train["n_heavy"], strata, labels=False, duplicates="drop")
-    rng = np.random.default_rng(seed)
-    picks = []
-    per = max(n // max(train["size_stratum"].nunique(), 1), 1)
-    for _, grp in train.groupby("size_stratum", sort=True):
-        grp = grp.sort_values(["mol_id"] if "mol_id" in grp else ["smiles"])
-        by_flex = grp.sort_values("n_rot")
-        take = min(per, len(grp))
-        idx = np.linspace(0, len(by_flex) - 1, take).round().astype(int)
-        picks.append(by_flex.iloc[idx])
-    out = pd.concat(picks).drop_duplicates(subset=["smiles"]).head(n)
-    # Deliberately include any charged molecules present, since charge handling is the thing
-    # most likely to break and the least likely to be sampled by chance.
-    charged = train[train["charge"] != 0]
-    if len(charged) and (out["charge"] != 0).sum() == 0:
-        out = pd.concat([out.iloc[:-1], charged.sort_values("mol_id").head(1)])
-    return out.reset_index(drop=True)
+def collect(outputs):
+    conf = pd.DataFrame([o["conformers"] for o in outputs])
+    qm_df = pd.DataFrame([rec for o in outputs for rec in o["qm"]])
+    feats = pd.DataFrame([o["features"] for o in outputs if o["features"] is not None])
+    return conf, qm_df, feats
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/m6_pilot.yaml", type=Path)
+    ap.add_argument("--repeat", type=int, default=0,
+                    help="re-run the first N molecules in fresh directories and compare")
     args = ap.parse_args()
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     out_dir = Path(cfg["out_dir"])
-    (out_dir / "raw").mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     scratch = Path(cfg["scratch_dir"])
+    workers = int(cfg.get("workers", 1))
 
     splits = pd.read_csv(cfg["splits_csv"])
     if "mol_id" not in splits.columns:
-        splits = splits.reset_index().rename(columns={"index": "mol_id"})
-        splits["mol_id"] = splits["mol_id"].map(lambda i: f"M{i:05d}")
-    cohort = select_molecules(splits, int(cfg["n_molecules"]), split_col=cfg["split_col"],
-                              seed=int(cfg.get("seed", 0)))
+        splits = splits.reset_index().rename(columns={"index": "i"})
+        splits["mol_id"] = splits["i"].map(lambda i: f"M{i:05d}")
+    cohort = P.select_cohort(splits, int(cfg["n_molecules"]), split_col=cfg["split_col"])
     cohort[["mol_id", "smiles", "n_heavy", "n_rot", "charge", "mw"]].to_csv(
         out_dir / "cohort.csv", index=False)
 
     version = qm.tool_version(cfg["xtb_executable"])
+    jobs = build_jobs(cohort, cfg, scratch, version)
     started = time.time()
-    conf_records, qm_records, feature_rows = [], [], []
-    for row in cohort.itertuples():
-        cs = C.generate(row.mol_id, row.smiles, n_conformers=int(cfg["n_conformers"]),
-                        seed=int(cfg.get("conformer_seed", 0xC0FFEE)))
-        conf_records.append(cs.as_record())
-        if cs.n_kept == 0:
-            qm_records.append(qm.XtbResult(mol_id=row.mol_id, status="embed_failed",
-                                           charge=int(row.charge)))
-            continue
-        results = []
-        order = np.argsort(cs.energies_kcal) if cs.energies_kcal else range(cs.n_kept)
-        for rank, cid in enumerate(list(order)[: int(cfg["n_conformers_qm"])]):
-            res = qm.run_xtb(C.to_xyz(cs, int(cid)), mol_id=f"{row.mol_id}_c{rank}",
-                             work_dir=scratch / row.mol_id, executable=cfg["xtb_executable"],
-                             charge=int(row.charge), uhf=0, method=cfg.get("method", "gfn2"),
-                             solvent=cfg.get("solvent"), timeout=int(cfg.get("timeout", 600)),
-                             threads=int(cfg.get("threads", 1)), version=version)
-            res.conf_index = rank
-            results.append(res)
-            qm_records.append(res)
-        feats = QF.ensemble_features(results, n_heavy_atoms=int(row.n_heavy))
-        feature_rows.append({"mol_id": row.mol_id, **feats})
-
+    outputs = P.run_jobs(jobs, workers=workers)
     elapsed = time.time() - started
-    pd.DataFrame(conf_records).to_csv(out_dir / "conformer_records.csv", index=False)
-    qm_df = pd.DataFrame([r.as_record() for r in qm_records])
+    conf, qm_df, feats = collect(outputs)
+    conf.to_csv(out_dir / "conformer_records.csv", index=False)
     qm_df.to_csv(out_dir / "qm_records.csv", index=False)
-    pd.DataFrame(feature_rows).to_csv(out_dir / "qm_features.csv", index=False)
+    feats.to_csv(out_dir / "qm_features.csv", index=False)
+
+    determinism = None
+    if args.repeat > 0:
+        repeat_scratch = scratch.parent / (scratch.name + "_repeat")
+        shutil.rmtree(repeat_scratch, ignore_errors=True)
+        rep_jobs = [P.MoleculeJob(**{**j.__dict__, "scratch_dir": str(repeat_scratch)})
+                    for j in jobs[: args.repeat]]
+        rep_started = time.time()
+        rep_out = P.run_jobs(rep_jobs, workers=workers)
+        _, rep_qm, rep_feats = collect(rep_out)
+        # Compare like with like: the repeat covers only the first N molecules, so the full
+        # table is restricted to those ids. compare_runs treats a molecule present in one
+        # table and not the other as a failure - correct as a contract, wrong if the caller
+        # hands it a subset and a superset.
+        repeated_ids = set(rep_feats["mol_id"])
+        determinism = P.compare_runs(feats[feats["mol_id"].isin(repeated_ids)], rep_feats)
+        determinism["n_molecules_repeated"] = len(rep_jobs)
+        determinism["seconds"] = round(time.time() - rep_started, 1)
+        rep_feats.to_csv(out_dir / "qm_features_repeat.csv", index=False)
+        pd.DataFrame(determinism["mismatches"]).to_csv(out_dir / "determinism_mismatches.csv",
+                                                       index=False)
 
     ok = qm_df[qm_df["status"] == "ok"]
     secs = ok["seconds"].dropna()
-    coverage = QF.coverage_table(qm_records)
+    xtb_total = float(qm_df["seconds"].fillna(0).sum())
     n_mols = len(cohort)
+    per_mol_other = (elapsed * max(workers, 1) - xtb_total) / n_mols if n_mols else 0.0
     summary = {
-        "milestone": "M6 pilot (feasibility only, no model fitted, no label used)",
-        "cohort": {"n_molecules": n_mols, "split_col": cfg["split_col"],
-                   "partition": "train", "selection": "deterministic, label-blind",
+        "milestone": f"M6 {out_dir.name} (feasibility only; no label read, no model fitted)",
+        "cohort": {"n_molecules": n_mols, "split_col": cfg["split_col"], "partition": "train",
+                   "selection": "deterministic, label-blind, size-stratified",
                    "heavy_atoms": {"min": float(cohort["n_heavy"].min()),
                                    "median": float(cohort["n_heavy"].median()),
                                    "max": float(cohort["n_heavy"].max())},
+                   "rotatable_bonds_median": float(cohort["n_rot"].median()),
                    "n_charged": int((cohort["charge"] != 0).sum())},
         "xtb": {"version": version, "method": cfg.get("method", "gfn2"),
-                "solvent": cfg.get("solvent"), "threads": int(cfg.get("threads", 1)),
-                "conformers_per_molecule": int(cfg["n_conformers_qm"])},
-        "coverage": coverage,
-        "timing_seconds_per_calculation": {
-            "median": float(secs.median()) if len(secs) else None,
-            "p90": float(secs.quantile(0.9)) if len(secs) else None,
-            "max": float(secs.max()) if len(secs) else None,
-            "total_wall": round(elapsed, 1)},
+                "solvent": cfg.get("solvent"), "threads_per_calculation": int(cfg.get("threads", 1)),
+                "workers": workers, "conformers_per_molecule": int(cfg["n_conformers_qm"])},
+        "coverage": {"n_calculations": int(len(qm_df)),
+                     "n_ok": int(len(ok)),
+                     "coverage": float(len(ok) / len(qm_df)) if len(qm_df) else 0.0,
+                     "by_status": qm_df["status"].value_counts().to_dict(),
+                     "molecules_with_no_usable_calculation":
+                         int(n_mols - qm_df[qm_df.status == "ok"]["mol_id"]
+                             .str.rsplit("_c", n=1).str[0].nunique())},
+        "conformers": {"generated": int(conf["n_kept"].sum()),
+                       "force_fields": conf["force_field"].value_counts().to_dict(),
+                       "uff_fallbacks": int(conf["used_fallback"].sum()),
+                       "embed_failures": int((conf["n_kept"] == 0).sum())},
+        "timing_seconds": {
+            "xtb_median": float(secs.median()) if len(secs) else None,
+            "xtb_p90": float(secs.quantile(0.9)) if len(secs) else None,
+            "xtb_max": float(secs.max()) if len(secs) else None,
+            "xtb_total": round(xtb_total, 1),
+            "wall_total": round(elapsed, 1),
+            "core_seconds_total": round(elapsed * max(workers, 1), 1),
+            "non_xtb_per_molecule": round(per_mol_other, 2)},
         "projection_full_dataset": {
             "n_molecules": int(len(splits)),
             "calculations": int(len(splits)) * int(cfg["n_conformers_qm"]),
-            "core_hours_at_median": (round(float(secs.median()) * len(splits)
-                                           * int(cfg["n_conformers_qm"]) / 3600, 1)
-                                     if len(secs) else None)},
+            "xtb_core_hours": round(xtb_total / n_mols * len(splits) / 3600, 2),
+            "conformer_core_hours": round(per_mol_other * len(splits) / 3600, 1),
+            "total_core_hours": round((xtb_total / n_mols + per_mol_other) * len(splits) / 3600, 1)},
+        "determinism": determinism,
         "environment": {"python": sys.version.split()[0], "platform": platform.platform(),
                         "rdkit": __import__("rdkit").__version__},
     }
     (out_dir / "m6_summary.json").write_text(json.dumps(summary, indent=2) + "\n",
                                              encoding="utf-8")
-    print(json.dumps({k: summary[k] for k in ("coverage", "timing_seconds_per_calculation",
-                                              "projection_full_dataset")}, indent=2))
+    print(json.dumps({k: summary[k] for k in ("coverage", "timing_seconds",
+                                              "projection_full_dataset", "determinism")},
+                     indent=2, default=str))
 
 
 if __name__ == "__main__":

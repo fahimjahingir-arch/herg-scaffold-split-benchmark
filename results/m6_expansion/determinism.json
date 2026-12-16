@@ -1,0 +1,20 @@
+{
+  "n_compared": 10,
+  "n_columns": 21,
+  "tolerance": 1e-08,
+  "max_abs_difference": 0.0,
+  "deterministic": true,
+  "n_mismatched_cells": 0,
+  "only_in_first": [],
+  "only_in_second": [],
+  "worst_by_column": {
+    "qm_homo_ev_mean": 0.0,
+    "qm_homo_ev_sd": 0.0,
+    "qm_homo_ev_range": 0.0,
+    "qm_lumo_ev_mean": 0.0,
+    "qm_lumo_ev_sd": 0.0
+  },
+  "mismatches": [],
+  "n_molecules_repeated": 10,
+  "note": "Recomputed from the saved feature tables with the corrected caller, which compares the repeated molecules only. The determinism block inside m6_summary.json was produced by the pre-fix caller and reports 189 molecules as 'only_in_first', which is the subset artefact, not a reproducibility failure."
+}

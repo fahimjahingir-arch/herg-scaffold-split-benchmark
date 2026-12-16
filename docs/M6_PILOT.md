@@ -112,3 +112,103 @@ pipeline is deterministic end to end.
 It authorizes asking for the next step. It does **not** authorize M7: no features have been
 joined to labels, no cohort has been matched, and the 25 core-hour full-dataset projection has
 not been approved.
+
+---
+
+# M6b: 200-molecule expansion and the repeat-determinism check
+
+Authorized follow-up to the 20-molecule pilot. Same protocol, same label-blind training-only
+cohort rule, 200 molecules, 6 worker processes with each xTB pinned to one thread.
+`results/m6_expansion/`.
+
+## Coverage: 591 of 592 calculations (99.8%)
+
+| stratum | count |
+|---|---|
+| `ok` | 591 |
+| `embed_failed` | 1 |
+
+The single failure is a **coverage fact, not an error to hide**: `M12720`
+(`O=c1ccc2ncc(F)c3c2n1C[C@@]3(O)C[C@]12CC[C@@](NCc3cc4c(cn3)OCS4)(CC1)CO2`) is a bridged
+spiro system with four stereocentres that ETKDGv3 could not embed at all, so it has no
+geometry and therefore no QM descriptor. Molecules like it will be systematically missing from
+any QM feature block, which is exactly why M7 specifies a matched complete-case cohort and a
+failure-only control rather than quietly dropping them.
+
+- 199 of 200 molecules embedded; **951 conformers** generated, all parameterized by MMFF94s
+  (**zero UFF fallbacks**).
+- 194 molecules contributed 3 conformers, 4 contributed 2, 1 contributed 1 (RMSD pruning).
+- MMFF minimization hit the 500-iteration cap for **35 of 951 conformers (3.7%)**, affecting
+  24 molecules. Recorded per conformer, not silently treated as converged.
+
+## Repeat determinism: the criterion is now met
+
+The first 10 molecules were re-run in **fresh working directories** and their descriptor
+tables compared across all 21 ensemble columns:
+
+- **max absolute difference 0.0**, 0 mismatched cells - **bit-identical**.
+
+Recorded in `results/m6_expansion/determinism.json`. Two caveats stated plainly:
+
+1. The `determinism` block *inside* `m6_summary.json` was written by the pre-fix caller, which
+   compared the 10-molecule repeat against all 199 rows and so listed 189 molecules as
+   "only_in_first". That is a **subset artefact of the caller**, not a reproducibility failure;
+   the caller now slices to the repeated ids, and `determinism.json` holds the corrected
+   comparison. The stale block is left in place rather than edited, so the history is visible.
+2. `compare_runs` treats a molecule present in one table and absent from the other as a
+   failure. That is the right contract - a run that silently loses molecules is not
+   reproducible - and it is what surfaced the caller's mistake.
+
+## Timing at realistic molecule sizes
+
+The expansion cohort is larger than the pilot's (11-50 heavy atoms, median 32), and these
+timings include six-way contention, so they are an **upper bound** per calculation:
+
+| heavy atoms | n | median s | max s |
+|---|---|---|---|
+| 11-27 | 160 | 0.211 | 0.465 |
+| 27-32 | 155 | 0.270 | 0.711 |
+| 32-35 | 129 | 0.333 | 0.625 |
+| 35-50 | 147 | 0.418 | 0.954 |
+
+Overall: xTB median **0.306 s**, p90 0.478 s, max 0.954 s; 188 s of xTB across 259 s wall and
+1,553 core-seconds.
+
+**Revised full-dataset projection** (13,136 molecules, 3 conformers each, 39,408 calculations):
+
+| stage | core-hours |
+|---|---|
+| xTB | **3.4** |
+| conformer generation + I/O | **24.9** |
+| **total** | **~28** |
+
+The pilot's 25 core-hour estimate holds at 10x the cohort size, and the split is unchanged:
+**xTB is 12% of the cost, conformer generation is 88%.** Any speed-up effort belongs in the
+embedding stage, not the quantum chemistry.
+
+## Conformer dependence, at scale
+
+The small pilot's warning survives the larger cohort:
+
+- gap: ensemble SD **0.085 eV** mean, up to 0.485 eV;
+- dipole: ensemble SD **1.09 D** mean, up to 3.41 D;
+- **134 of 199 molecules (67%)** change their gap by more than 0.1 eV depending on which
+  conformer is used, against a between-molecule gap range of 0.02-5.38 eV.
+
+A single-conformer QM descriptor therefore carries conformational noise comparable to a
+meaningful fraction of the between-molecule signal. The ensemble mean/SD/range columns are not
+a refinement; on this evidence they are the minimum defensible representation, and the
+"1 conformer vs ensemble" arm of M7 is a real comparison rather than a formality.
+
+## Acceptance, restated
+
+| criterion | target | measured | met? |
+|---|---|---|---|
+| valid calculations on supported molecules | ≥ 90% | **99.8%** (591/592) | yes |
+| explicit failure strata | required | 1 `embed_failed`, characterized above | yes |
+| **reproducibility on a repeated subset** | required | **bit-identical, 10 molecules × 21 columns** | **yes** |
+| plausible units and chemistry | required | checked; charge sums verified | yes |
+| runtime and full-dataset projection | required | ~28 core-hours, 88% of it conformer generation | yes |
+
+**All five pilot acceptance criteria are now met.** That authorizes asking for the full run;
+it does not authorize M7, and no feature has been joined to a label.

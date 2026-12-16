@@ -44,7 +44,29 @@
   does.
 - `docs/MANUSCRIPT.md` not created - deliberately, since there are no new results to describe.
 
+## 2026-12-16 (later) - M6b expansion, authorized
+
+**Done**
+- `pilot.py` extracted as a library (cohort rule, per-molecule job, determinism comparison)
+  with bounded process-level parallelism; **21 more tests** (129 total, all passing).
+- 200-molecule expansion: **591/592 calculations (99.8%)**. The one failure is a bridged spiro
+  molecule ETKDGv3 cannot embed - a coverage stratum, documented, not dropped quietly.
+- **Repeat-determinism criterion met**: 10 molecules re-run in fresh directories are
+  **bit-identical** across 21 descriptor columns (max difference 0.0).
+- Two more defects found and fixed: `compare_runs` treated a value that was NaN in exactly one
+  run as agreement (`NaN > tol` is False), and the caller compared a 10-molecule repeat against
+  all 199 rows, reporting 189 molecules as missing.
+- Revised projection: **~28 core-hours** for the full dataset, **88% of it conformer
+  generation**, 12% xTB.
+- Conformer dependence confirmed at scale: **134 of 199 molecules (67%)** move their gap by
+  >0.1 eV with conformer choice.
+
+**Still not done**
+- M7 remains unstarted: no feature joined to a label, no cohort matched, no model fitted.
+- The full-dataset run (~28 core-hours) is projected but **not authorized and not started**.
+- Dipole still has no origin convention for net-charged species (3 in this cohort).
+
 **Next (one authorization request)**
-- Run the repeat-determinism check and a ~200-molecule expansion to firm up the coverage and
-  timing estimate across the size range, then decide whether the ~25 core-hour full run is
-  worth requesting. Nothing touching labels or test partitions until that is approved.
+- Approve the ~28 core-hour full-dataset descriptor run - resumable, bounded parallelism,
+  cached by structure+geometry+settings - or instead approve a cheaper M7 pilot on a
+  frozen subset. Nothing touching labels or test partitions until that choice is made.
