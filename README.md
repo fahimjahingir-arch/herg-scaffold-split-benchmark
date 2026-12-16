@@ -1,5 +1,7 @@
 # hERG scaffold-split benchmark
 
+[![tests](https://github.com/fahimjahingir-arch/herg-scaffold-split-benchmark/actions/workflows/tests.yml/badge.svg)](https://github.com/fahimjahingir-arch/herg-scaffold-split-benchmark/actions/workflows/tests.yml)
+
 **Question:** how much does random-split validation overestimate a model's ability to predict hERG
 blockade for *structurally novel* compounds?
 
