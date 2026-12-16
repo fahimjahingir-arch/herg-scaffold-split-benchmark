@@ -20,13 +20,31 @@
   primary comparison with everything else marked exploratory, negative controls, stopping rules.
 - Tracking scaffolding: decisions, compute log, experiment registry.
 
+**Also done (M6 feasibility pilot)**
+- xTB **6.8.0** installed into a local prefix inside WSL and verified against a water
+  calculation; `conformers.py`, `qm.py`, `qm_features.py` added with **47 new tests**
+  (108 total, all passing, no chemistry tooling needed in CI).
+- Pilot on 20 deterministic, label-blind training molecules: **58/58 calculations succeeded**
+  after a parser fix; median **0.116 s** per calculation. Full report in `docs/M6_PILOT.md`.
+- Two real defects found by the pilot and fixed: xTB's LUMO row sometimes carries an explicit
+  `0.0000` occupation column (the first parser rejected it - loudly, not silently), and
+  `abnormal termination of xtb` contains `normal termination of xtb` as a substring, so the
+  original success check would have passed every failed run.
+- **The cost is not the quantum chemistry**: xTB is 5.5% of the run, conformer generation is
+  94.5%. Full dataset projects to ~1.4 + ~24 = **~25 core-hours**.
+- **Conformer dependence is material**: gap moves >0.1 eV with conformer choice for 13 of 20
+  molecules (ensemble SD 0.104 eV, max 0.485), so a single-conformer descriptor is noisy.
+
 **Not done**
-- **M6 QM feasibility pilot was not started.** No xTB availability check, no conformer
-  generation, no `conformers.py` / `qm.py` / `qm_features.py`, no mocked adapter tests.
 - No full re-run of M1-M3b (artifact-level verification only).
+- **M7 not started**: no features joined to labels, no matched cohorts, no model fitted.
+- **Repeat-determinism check not run** - the one prespecified pilot acceptance criterion left
+  unmet, stated as unmet in `docs/M6_PILOT.md` rather than waived.
+- Dipole for net-charged species has no origin convention yet; unusable as a feature until it
+  does.
 - `docs/MANUSCRIPT.md` not created - deliberately, since there are no new results to describe.
 
-**Next**
-- M6 step 1: detect whether GFN2-xTB is available (WSL is present on this machine and already
-  has a micromamba installation from another project; `xtb` is on conda-forge). If it is not
-  available, implement the adapter plus mocked tests and stop before claiming any QM result.
+**Next (one authorization request)**
+- Run the repeat-determinism check and a ~200-molecule expansion to firm up the coverage and
+  timing estimate across the size range, then decide whether the ~25 core-hour full run is
+  worth requesting. Nothing touching labels or test partitions until that is approved.

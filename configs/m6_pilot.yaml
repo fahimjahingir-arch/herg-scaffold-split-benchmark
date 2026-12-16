@@ -1,0 +1,25 @@
+# M6 QM feasibility pilot. Engineering feasibility only: no model is fitted, no label is read.
+# Paths are WSL paths: xtb has no Windows build, so the pilot runs inside WSL against the
+# repository mounted at /mnt/c.
+splits_csv: data/splits/herg_karim_splits.csv
+out_dir: results/m6
+scratch_dir: /tmp/m6            # outside the repository; xtb writes several files per run
+
+# Cohort: deterministic, label-blind, training partitions only, spanning size and flexibility.
+n_molecules: 24
+split_col: group_s0
+seed: 0
+
+# Conformers: generate 5, send the lowest-energy 3 to xTB so the ensemble spread is
+# measurable without paying for all five.
+n_conformers: 5
+n_conformers_qm: 3
+conformer_seed: 12648430
+
+# QM: GFN2-xTB single points on MMFF94s-optimized geometries. Gas phase; an implicit-solvent
+# (ALPB) run is a DIFFERENT protocol and would need its own cohort and its own columns.
+xtb_executable: /home/fahimresearch/githero/herg/envs/xtb/bin/xtb
+method: gfn2
+solvent: null
+threads: 1                      # bounded, so per-calculation timings are meaningful
+timeout: 600
