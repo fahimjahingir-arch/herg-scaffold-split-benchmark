@@ -1,0 +1,66 @@
+{
+  "milestone": "M6 m7_descriptors (feasibility only; no label read, no model fitted)",
+  "cohort": {
+    "n_molecules": 2407,
+    "split_col": "group_s0",
+    "partition": "train",
+    "selection": "deterministic, label-blind, size-stratified",
+    "heavy_atoms": {
+      "min": 6.0,
+      "median": 31.0,
+      "max": 58.0
+    },
+    "rotatable_bonds_median": 5.0,
+    "n_charged": 49
+  },
+  "xtb": {
+    "version": "6.8.0",
+    "method": "gfn2",
+    "solvent": null,
+    "threads_per_calculation": 1,
+    "workers": 6,
+    "conformers_per_molecule": 3
+  },
+  "coverage": {
+    "n_calculations": 7084,
+    "n_ok": 7047,
+    "coverage": 0.9947769621682665,
+    "by_status": {
+      "ok": 7047,
+      "embed_failed": 37
+    },
+    "molecules_with_no_usable_calculation": 37
+  },
+  "conformers": {
+    "generated": 11214,
+    "force_fields": {
+      "MMFF94s": 2369,
+      "none": 37,
+      "UFF": 1
+    },
+    "uff_fallbacks": 1,
+    "embed_failures": 37
+  },
+  "timing_seconds": {
+    "xtb_median": 0.24386334419250488,
+    "xtb_p90": 0.44452857971191406,
+    "xtb_max": 2.5086171627044678,
+    "xtb_total": 1944.3,
+    "wall_total": 2350.7,
+    "core_seconds_total": 14104.5,
+    "non_xtb_per_molecule": 5.05
+  },
+  "projection_full_dataset": {
+    "n_molecules": 13136,
+    "calculations": 39408,
+    "xtb_core_hours": 2.95,
+    "conformer_core_hours": 18.4,
+    "total_core_hours": 21.4
+  },
+  "determinism": null,
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "rdkit": "2026.09.3"
+  }
+}

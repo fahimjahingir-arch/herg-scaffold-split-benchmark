@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from rdkit import Chem, DataStructs
-from rdkit.Chem import Crippen, Descriptors, Lipinski, rdFingerprintGenerator, rdMolDescriptors
+from rdkit.Chem import (Crippen, Descriptors, GraphDescriptors, Lipinski,
+                        rdFingerprintGenerator, rdMolDescriptors)
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
 ACYCLIC = "<ACYCLIC>"
@@ -23,6 +24,38 @@ DESCRIPTORS = {
     "heavy_atoms": lambda m: m.GetNumHeavyAtoms(),
     "basic_amines": lambda m: len(m.GetSubstructMatches(_BASIC_N)),
 }
+#: A second, disjoint block of ordinary 2D descriptors, used only as the dimension control in
+#: the QM benchmark: "would adding this many *more* classical columns have helped just as
+#: much?". Nothing here may duplicate a key or a value in DESCRIPTORS, or the control silently
+#: becomes a no-op - a tree model splits identically on a repeated column, so the comparison
+#: would collapse into the primary one. :func:`extra_descriptors` enforces the key half of
+#: that, and ``benchmark.assert_distinct`` the value half.
+EXTRA_DESCRIPTORS = {
+    "aliphatic_rings": rdMolDescriptors.CalcNumAliphaticRings,
+    "saturated_rings": rdMolDescriptors.CalcNumSaturatedRings,
+    "heteroatoms": rdMolDescriptors.CalcNumHeteroatoms,
+    "aromatic_heterocycles": rdMolDescriptors.CalcNumAromaticHeterocycles,
+    "aliphatic_heterocycles": rdMolDescriptors.CalcNumAliphaticHeterocycles,
+    "bridgehead_atoms": rdMolDescriptors.CalcNumBridgeheadAtoms,
+    "spiro_atoms": rdMolDescriptors.CalcNumSpiroAtoms,
+    "amide_bonds": rdMolDescriptors.CalcNumAmideBonds,
+    "labute_asa": rdMolDescriptors.CalcLabuteASA,
+    "mol_mr": Crippen.MolMR,
+    "balaban_j": GraphDescriptors.BalabanJ,
+    "bertz_ct": GraphDescriptors.BertzCT,
+    "hall_kier_alpha": rdMolDescriptors.CalcHallKierAlpha,
+    "kappa1": rdMolDescriptors.CalcKappa1,
+    "kappa2": rdMolDescriptors.CalcKappa2,
+    "kappa3": rdMolDescriptors.CalcKappa3,
+    "chi0v": rdMolDescriptors.CalcChi0v,
+    "chi1v": rdMolDescriptors.CalcChi1v,
+    "chi2v": rdMolDescriptors.CalcChi2v,
+    "heavy_atom_mol_wt": Descriptors.HeavyAtomMolWt,
+    "valence_electrons": Descriptors.NumValenceElectrons,
+}
+assert not (set(EXTRA_DESCRIPTORS) & set(DESCRIPTORS)), "extra descriptors must be disjoint"
+
+
 # aliphatic amine N not bonded to C=O/S=O/aromatic ring: crude proxy for a protonatable centre,
 # the classic hERG pharmacophore element
 _BASIC_N = Chem.MolFromSmarts("[NX3;H2,H1,H0;!$(N-C=[O,S,N]);!$(N-S(=O)=O);!$(N-a);!$(N#*);!$(N=*)]")
@@ -63,6 +96,15 @@ def descriptors(smiles) -> pd.DataFrame:
     for s in smiles:
         m = Chem.MolFromSmiles(s)
         rows.append({k: float(f(m)) for k, f in DESCRIPTORS.items()})
+    return pd.DataFrame(rows)
+
+
+def extra_descriptors(smiles) -> pd.DataFrame:
+    """The dimension-control block: ordinary 2D descriptors disjoint from :data:`DESCRIPTORS`."""
+    rows = []
+    for s in smiles:
+        m = Chem.MolFromSmiles(s)
+        rows.append({k: float(f(m)) for k, f in EXTRA_DESCRIPTORS.items()})
     return pd.DataFrame(rows)
 
 
